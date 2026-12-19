@@ -3,9 +3,6 @@
 # 🏥 MyHealthChain (Stelix)
 ### *Enterprise Hybrid Quantum Machine Learning (QML) Clinical Platform & Autonomous Emergency Healthcare Infrastructure*
 
-**Smart India Hackathon (SIH 2026) | Problem Statement ID: 26139**  
-**Industry Partner / Organization:** **Egreen Quanta** | **Category:** Software | **Theme:** MedTech / BioTech / HealthTech
-
 <br/>
 
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%20%7C%203.11%20%7C%203.12-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
@@ -27,9 +24,9 @@
 </div>
 
 ## 📑 Table of Contents
-* [1. Executive Summary & Problem Statement (SIH 26139)](#-1-executive-summary--problem-statement-sih-26139)
+* [1. Executive Summary](#-1-executive-summary)
 * [2. Dual-Pillar Ecosystem Topology](#-2-dual-pillar-ecosystem-topology)
-* [3. The 4-Stage Hybrid QML Pipeline (Egreen Quanta)](#-3-the-4-stage-hybrid-qml-pipeline-egreen-quanta)
+* [3. The 4-Stage Hybrid QML Pipeline](#-3-the-4-stage-hybrid-qml-pipeline)
 * [4. Empirical Benchmarks (UCI Cleveland Heart Disease)](#-4-empirical-benchmarks-uci-cleveland-heart-disease)
 * [5. Autonomous Emergency Clinical Infrastructure & 4 Portals](#-5-autonomous-emergency-clinical-infrastructure--4-portals)
 * [6. Enterprise HMS/HIS Suite & ABDM/FHIR Interoperability](#-6-enterprise-hmshis-suite--abdmfhir-interoperability)
@@ -43,23 +40,9 @@
 
 ---
 
-## 🎯 1. Executive Summary & Problem Statement (SIH 26139)
+## 🎯 1. Executive Summary
 
-### 📌 Problem Context: Egreen Quanta (PS-26139)
-```
-╔════════════════════════════════════════════════════════════════════════════════════════════════════════╗
-║ SMART INDIA HACKATHON 2026 — PROBLEM STATEMENT 26139 (Egreen Quanta):                                  ║
-║ "Early and accurate detection of diseases significantly improves clinical prognosis and lowers costs.  ║
-║ Classical machine learning models face fundamental limitations when processing high-dimensional,       ║
-║ noisy, correlated biomedical data (e.g. hemodynamics, multi-lead ECGs, complex EHR records).           ║
-║                                                                                                        ║
-║ Quantum machine learning (QML) offers the potential to capture intricate biological correlations        ║
-║ through quantum superposition and entanglement. A hybrid quantum-classical approach provides a        ║
-║ practical pathway to leverage quantum advantages while executing on existing simulators and NISQ      ║
-║ devices. The system must support data ingestion, hybrid model training, prediction, explainability,   ║
-║ and rigorous performance evaluation against purely classical baselines."                               ║
-╚════════════════════════════════════════════════════════════════════════════════════════════════════════╝
-```
+MyHealthChain is a unified clinical platform designed to improve early disease detection, emergency triage, hospital operations, and privacy-preserving healthcare research. It combines classical machine learning with quantum machine learning, supports explainable predictions, and provides practical integration with electronic health records and hospital workflows.
 
 ### 🚨 Healthcare Challenges Solved by MyHealthChain:
 1. **The Classical ML Diagnostic Plateau:** Classical models (Logistic Regression, Random Forests, XGBoost) encounter high variance and feature collinearity when assessing early sub-clinical pathology across constrained patient cohorts.
@@ -78,9 +61,9 @@
 
 ---
 
-## 🔬 3. The 4-Stage Hybrid QML Pipeline (Egreen Quanta)
+## 🔬 3. The 4-Stage Hybrid QML Pipeline
 
-Aligned strictly with **Egreen Quanta's Problem Statement 26139**, the QML pipeline operates through four modular stages:
+The QML pipeline operates through four modular stages:
 
 ![The 4-Stage Hybrid QML Clinical Prediction Pipeline](./docs/assets/qml_pipeline.svg)
 
@@ -102,7 +85,7 @@ Aligned strictly with **Egreen Quanta's Problem Statement 26139**, the QML pipel
                                  [Clinical Decision Support]                 [Quantum Circuit Telemetry]
 ```
 
-### Stage 1: Egreen Quanta QBHO Biomarker Selection Engine
+### Stage 1: QBHO Biomarker Selection Engine
 * **Quantum Black Hole Optimization (QBHO):** Simulates gravitational event horizons and Hawking radiation absorption to eliminate redundant, collinear, and noisy parameters from raw patient EHRs.
 * **Dimensionality Reduction:** Selects the top 6 principal biological features:
   1. Biological Age (`age`)
@@ -238,7 +221,7 @@ For multi-hospital diagnostic retraining across imaging modalities without centr
 | **Backend API Gateway** | **FastAPI (Python 3.10+)**, **Uvicorn** | High-concurrency asynchronous ASGI REST & WebSocket gateway |
 | **Database & Realtime** | **Supabase (PostgreSQL 15)** | Relational schemas, RLS policies, instant WebSocket event feeds |
 | **Quantum ML (QML)** | **PennyLane** + **NumPy Statevector Engine** | 6-qubit parameterized VQC circuit with exact Pauli-Z expectation |
-| **QML Optimization** | **Quantum Black Hole Optimizer (QBHO)** | Egreen Quanta metaheuristic for feature selection & barren plateau avoidance |
+| **QML Optimization** | **Quantum Black Hole Optimizer (QBHO)** | Quantum-inspired optimizer for feature selection and barren plateau avoidance |
 | **Emergency Triage ML** | **XGBoost Classifier** | Emergency Severity Index (ESI 1–5 / RED to BLUE) in < 5 ms |
 | **Health Risk Model** | **Scikit-Learn (Random Forest)** | OCR vital parsing & chronic risk scoring (Healthy/Warning/Critical) |
 | **Hospital Surge Forecaster** | **Custom 4-Signal Algorithm** | +1h and +4h emergency patient volume forecasting |
@@ -296,11 +279,10 @@ MY-HealthChain/
 │   └── package.json                # Frontend dependencies
 ├── whatsapp-gateway/               # Node.js Baileys WhatsApp messaging service
 ├── docs/                           # Technical documentation & ADRs
-│   ├── HYBRID_QML_SIH_26139.md     # Deep-dive scientific paper on the 4-Stage QML engine
-│   ├── demo/HACKATHON_DEMO.md      # 5-minute step-by-step evaluator demo guide
+│   ├── QML scientific paper        # Deep-dive documentation on the 4-Stage QML engine
+│   ├── demo/                       # Step-by-step application demo guide
 │   ├── evaluation/FINAL_EVALUATION.md # Architecture evaluation matrix (65/65)
 │   └── decisions/                  # Architecture Decision Records (ADRs 001 to 009)
-├── ps.md                           # Official SIH 26139 Problem Statement & Solution Matrix
 ├── API.md                          # Exhaustive REST API specification
 ├── ARCHITECTURE.md                 # System architecture blueprint & C4 topology
 ├── how to run.md                   # Developer runbook & launch guide
@@ -434,6 +416,3 @@ python -m pytest tests/ -v
 
 ---
 
-<div align="center">
-  <sub>Engineered with precision for <b>Smart India Hackathon 2026</b> (Problem Statement 26139: Egreen Quanta)</sub>
-</div>
