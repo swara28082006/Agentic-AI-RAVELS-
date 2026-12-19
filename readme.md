@@ -12,6 +12,9 @@
 [![PennyLane](https://img.shields.io/badge/PennyLane-QML-FFD21E?style=for-the-badge&logo=quantum&logoColor=black)](https://pennylane.ai/)
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.0+-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)](https://pytorch.org/)
 [![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white)](https://supabase.com/)
+[![MediaPipe](https://img.shields.io/badge/MediaPipe-On--Device_CV-0097A7?style=for-the-badge&logo=google&logoColor=white)](https://ai.google.dev/edge/mediapipe)
+[![OpenCV](https://img.shields.io/badge/OpenCV-Medical_Imaging-5C3EE8?style=for-the-badge&logo=opencv&logoColor=white)](https://opencv.org/)
+[![Olostep](https://img.shields.io/badge/Olostep-Sourced_Research-0EA5E9?style=for-the-badge)](https://olostep.com/)
 [![Pinata IPFS](https://img.shields.io/badge/Pinata_IPFS-Decentralized-E4405F?style=for-the-badge&logo=ipfs&logoColor=white)](https://pinata.cloud/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge)](https://opensource.org/licenses/MIT)
 
