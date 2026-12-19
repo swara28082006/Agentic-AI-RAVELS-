@@ -15,6 +15,7 @@ import { ArrowLeft, User, Calendar, FileText, AlertCircle, Eye, Download, Stetho
 import { CPOEOrderModal } from "@/components/doctor/CPOEOrderModal";
 import { BedsideEMARModal } from "@/components/nursing/BedsideEMARModal";
 import { PACSViewerModal } from "@/components/hospital/PACSViewerModal";
+import { ClinicianRecoverySection } from "@/components/rehab/ClinicianRecoverySection";
 
 type ConsentRow = {
   id: string;
@@ -360,6 +361,9 @@ export function PatientView() {
             </CardContent>
           </Card>
         </div>
+
+        {/* Shared Home Recovery & CV Confirmation Summary */}
+        <ClinicianRecoverySection patientId={patientId || "demo-patient"} />
 
         <Card className="glass-card">
           <CardHeader>

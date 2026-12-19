@@ -1,6 +1,8 @@
 import { motion } from "framer-motion";
 import { useTranslation } from "react-i18next";
-import { Sparkles, Activity } from "lucide-react";
+import { Sparkles, Activity, Camera } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Button } from "@/components/ui/Button";
 import { DailyAgenda } from "@/components/features/DailyAgenda";
 import { LifestyleTracker } from "@/components/features/LifestyleTracker";
 import { SmartHealthInsights } from "@/components/features/SmartHealthInsights";
@@ -47,6 +49,14 @@ export default function HealthTracker() {
           <p className="text-muted-foreground text-lg max-w-xl">
             Monitor your vital stats, stay hydrated, and follow your health agenda closely.
           </p>
+          <div className="mt-4">
+            <Link to="/rehab">
+              <Button className="rounded-xl gap-2 bg-emerald-600 hover:bg-emerald-700">
+                <Camera className="w-4 h-4" />
+                Open Home Recovery &amp; CV Practice Hub
+              </Button>
+            </Link>
+          </div>
         </motion.div>
 
         <motion.div

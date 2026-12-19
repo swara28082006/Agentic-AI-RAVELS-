@@ -81,6 +81,7 @@ from routes.hms_core import router as hms_core_router
 from routes.hms_diagnostics_rcm import router as hms_rcm_router
 from routes.hms_surgical_interop import router as hms_surgical_router
 from routes.qml_router import router as qml_router
+from routes.rehab import router as rehab_router
 
 app.include_router(health_router)
 app.include_router(triage_router)
@@ -95,6 +96,7 @@ app.include_router(hms_core_router)
 app.include_router(hms_rcm_router)
 app.include_router(hms_surgical_router)
 app.include_router(qml_router)
+app.include_router(rehab_router)
 
 PORT = int(os.getenv("PORT", 8000))
 

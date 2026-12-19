@@ -21,6 +21,8 @@ const PharmacyChat = React.lazy(() =>
 );
 const MyMedicines = React.lazy(() => import("@/pages/patient/MyMedicines"));
 const HealthTracker = React.lazy(() => import("@/pages/patient/HealthTracker"));
+const RehabHub = React.lazy(() => import("@/pages/patient/RehabHub"));
+const PracticeSession = React.lazy(() => import("@/pages/patient/PracticeSession"));
 
 
 const Chat = React.lazy(() =>
@@ -207,6 +209,23 @@ function MainLayout() {
             element={
               <RoleRoute allowedRole="patient">
                 <HealthTracker />
+              </RoleRoute>
+            }
+          />
+          {/* Isolated Home Recovery & Camera CV Module */}
+          <Route
+            path="/rehab"
+            element={
+              <RoleRoute allowedRole={["patient", "doctor"]}>
+                <RehabHub />
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="/rehab/practice"
+            element={
+              <RoleRoute allowedRole="patient">
+                <PracticeSession />
               </RoleRoute>
             }
           />
