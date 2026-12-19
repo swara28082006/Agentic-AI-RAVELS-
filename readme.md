@@ -56,6 +56,33 @@ MyHealthChain is a unified healthcare platform for early disease detection, emer
 
 ---
 
+## 🧘 Home Recovery Agent, Computer Vision (MediaPipe & OpenCV) & Olostep Research
+
+Beyond emergency triage and QML diagnostics, MyHealthChain includes an **isolated Home Recovery module** (`/rehab` & `/rehab/practice`) powered by a dedicated `RehabRecoveryAgent` (`backend/agents/rehab_recovery_agent.py`):
+
+### 1. Context-Aware Recovery & Gap Reconciliation
+* **Separates occurrence from logging:** tracks `scheduled_for`, `performed_at`, and `recorded_at` so late/backfilled entries reconcile accurately onto a shared 7-day patient–clinician timeline with `+Xd` late markers and `supersedes_log_id` history.
+* **Distinguishes every gap:** `completed`, `partial` (with modified equipment), `skipped`, `stopped_discomfort`, and `unlogged_gap`.
+* **Agentic reminder control:** pauses reminders and flags the clinician immediately on discomfort stops; cancels pending nudges after backfills; sends gentle non-judgmental check-ins for unlogged gaps.
+* **Doctor's Integrated Care Plan:** links diagnosis, report summary, prescribed medicines, and an **ordered, editable, per-patient-timed therapy sequence** that auto-advances step-by-step in live practice mode.
+
+### 2. Computer Vision Pipeline (MediaPipe + OpenCV)
+* **On-Device Browser Pose CV (`@mediapipe/tasks-vision` PoseLandmarker):**
+  * Runs **100% locally in the browser** using WebAssembly + WebGL (with GPU → CPU fallback) — **zero raw webcam video ever leaves the patient's device**.
+  * Confirms **11 activities** including traditional **Tadasana (Palm Tree Pose — arms up + tippy toes)**, **Vrikshasana (Tree Pose)**, **Virabhadrasana II (Warrior II)**, **Bhujangasana (Cobra)**, **Balasana (Child's Pose)**, **12-step Surya Namaskar flow**, **Overhead Arm Raises**, and pranayama (**Sukhasana**, **Anulom Vilom**, **Bhramari**, **Box Breathing**).
+  * Includes a shared **full-body posture gate** (shoulders, hips, spine verticality, head alignment, slouch/neck checks), dashed spine centerline overlay, **Modified Equipment Mode**, animated inline SVG pose guides, and a **calm, slow, soft female multilingual Voice Coach** (English, हिन्दी, मराठी, Español).
+* **OpenCV (`cv2`) Medical Video Preprocessing:**
+  * Used inside `backend/ml/CMR-AI/` for cardiac imaging video decoding (`OpenCVDecode`), frame resizing (`cv2.resize`), histogram equalization (`cv2.equalizeHist`), and affine augmentation transforms (`cv2.warpAffine`).
+
+### 3. Olostep Privacy-Gated Health Research
+* Wrapped in `backend/olostep_service.py` (`answer_health_question`) and guarded by strict non-personal regex filters in both `backend/health_research_routing.py` (explicit `Research:` prompts) and `RehabRecoveryAgent` (`POST /rehab/guidance`).
+* Provides sourced, clickable references (NHS, NIH, WHO, Mayo Clinic) for **safe form cues**, **home equipment substitutes**, and **general discomfort safety guidance** — **never sending patient IDs, medical records, personal notes, or camera frames externally**.
+
+### 4. Automated Verification
+* Backend unit tests (`backend/tests/test_rehab_agent.py`) verify late-backfill reconciliation, self-supersede safety, discomfort reminder pauses, gentle gap check-ins, input clamping, and the Olostep privacy guard (`5/5 OK`).
+
+---
+
 ## 🏛️ 2. Dual-Pillar Ecosystem Topology
 
 ![MyHealthChain Dual-Pillar Ecosystem Topology](./docs/assets/system_architecture.svg)
