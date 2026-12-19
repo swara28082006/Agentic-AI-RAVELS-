@@ -236,7 +236,7 @@ For multi-hospital diagnostic retraining across imaging modalities without centr
 ## 📂 9. Complete Codebase Directory Architecture
 
 ```
-MY-HealthChain/
+Agentic-AI-RAVELS/
 ├── backend/
 │   ├── main.py                     # FastAPI server entrypoint & router aggregator
 │   ├── qml/                        # ⚛️ Hybrid Quantum Machine Learning Subsystem
@@ -279,7 +279,7 @@ MY-HealthChain/
 │   └── package.json                # Frontend dependencies
 ├── whatsapp-gateway/               # Node.js Baileys WhatsApp messaging service
 ├── docs/                           # Technical documentation & ADRs
-│   ├── QML scientific paper        # Deep-dive documentation on the 4-Stage QML engine
+│   ├── HYBRID_QML documentation   # Deep-dive documentation on the 4-Stage QML engine
 │   ├── demo/                       # Step-by-step application demo guide
 │   ├── evaluation/FINAL_EVALUATION.md # Architecture evaluation matrix (65/65)
 │   └── decisions/                  # Architecture Decision Records (ADRs 001 to 009)
