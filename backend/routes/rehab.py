@@ -32,9 +32,6 @@ def _seed_patient(patient_id: str) -> None:
     if patient_id in _MEMORY_PLANS:
         return
 
-    today = date.today()
-    now = datetime.now(timezone.utc)
-
     plans = [
         {
             "id": str(uuid.uuid4()),
@@ -94,101 +91,8 @@ def _seed_patient(patient_id: str) -> None:
         },
     ]
 
-    # Seed realistic 7-day history demonstrating EVERY scenario in PS 1:
-    # CV-confirmed complete, partial w/ modified equipment, logged late (backfill),
-    # skipped, stopped due to discomfort, and unlogged gap.
-    logs = [
-        {
-            "id": str(uuid.uuid4()),
-            "patient_id": patient_id,
-            "exercise_key": "tadasana",
-            "exercise_name": "Tadasana (Mountain Pose)",
-            "activity_type": "asana",
-            "scheduled_for": (today - timedelta(days=4)).isoformat(),
-            "performed_at": (now - timedelta(days=4)).isoformat(),
-            "recorded_at": (now - timedelta(days=4)).isoformat(),
-            "status": "completed",
-            "completion_pct": 100,
-            "actual_duration_sec": 30,
-            "form_score": 92,
-            "camera_confidence": 94,
-            "equipment_used": "Yoga mat",
-            "equipment_modified": False,
-            "source": "cv_camera",
-        },
-        {
-            "id": str(uuid.uuid4()),
-            "patient_id": patient_id,
-            "exercise_key": "arm_raises",
-            "exercise_name": "Guided Overhead Arm Raises",
-            "activity_type": "exercise",
-            "scheduled_for": (today - timedelta(days=3)).isoformat(),
-            "performed_at": (now - timedelta(days=3)).isoformat(),
-            "recorded_at": (now - timedelta(days=3)).isoformat(),
-            "status": "partial",
-            "completion_pct": 63,
-            "actual_reps": 5,
-            "actual_duration_sec": 32,
-            "form_score": 84,
-            "camera_confidence": 89,
-            "equipment_used": "Bath towel (no band)",
-            "equipment_modified": True,
-            "modification_note": "Used folded towel instead of resistance band",
-            "source": "cv_camera",
-        },
-        {
-            "id": str(uuid.uuid4()),
-            "patient_id": patient_id,
-            "exercise_key": "sukhasana_meditation",
-            "exercise_name": "Sukhasana Seated Breathing",
-            "activity_type": "meditation",
-            "scheduled_for": (today - timedelta(days=3)).isoformat(),
-            "performed_at": (now - timedelta(days=3)).isoformat(),
-            "recorded_at": (now - timedelta(days=1)).isoformat(),  # Logged 2 days late!
-            "status": "completed",
-            "completion_pct": 100,
-            "actual_duration_sec": 60,
-            "equipment_used": "Dining chair",
-            "equipment_modified": True,
-            "modification_note": "Practiced seated on chair off-camera",
-            "source": "backfill",
-        },
-        {
-            "id": str(uuid.uuid4()),
-            "patient_id": patient_id,
-            "exercise_key": "vrikshasana",
-            "exercise_name": "Vrikshasana (Tree Pose)",
-            "activity_type": "asana",
-            "scheduled_for": (today - timedelta(days=2)).isoformat(),
-            "performed_at": (now - timedelta(days=2)).isoformat(),
-            "recorded_at": (now - timedelta(days=2)).isoformat(),
-            "status": "stopped_discomfort",
-            "completion_pct": 40,
-            "actual_duration_sec": 10,
-            "form_score": 76,
-            "camera_confidence": 88,
-            "equipment_used": "Yoga mat",
-            "equipment_modified": False,
-            "discomfort_level": 6,
-            "discomfort_location": "Right knee",
-            "discomfort_note": "Stopped early due to mild ache while balancing on one leg.",
-            "source": "cv_camera",
-        },
-        {
-            "id": str(uuid.uuid4()),
-            "patient_id": patient_id,
-            "exercise_key": "tadasana",
-            "exercise_name": "Tadasana (Mountain Pose)",
-            "activity_type": "asana",
-            "scheduled_for": (today - timedelta(days=1)).isoformat(),
-            "performed_at": None,
-            "recorded_at": (now - timedelta(days=1)).isoformat(),
-            "status": "skipped",
-            "completion_pct": 0,
-            "skip_reason": "Busy schedule / traveling",
-            "source": "manual",
-        },
-    ]
+    # Start fresh with no pregenerated fake logs — only real CV or manual logs appear.
+    logs: List[Dict[str, Any]] = []
 
     _MEMORY_PLANS[patient_id] = plans
     _MEMORY_LOGS[patient_id] = logs

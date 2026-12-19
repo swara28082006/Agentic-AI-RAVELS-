@@ -14,14 +14,26 @@ import {
   Loader2,
   ShieldCheck,
   SlidersHorizontal,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import {
   STARTER_ACTIVITIES,
+  SURYA_NAMASKAR_STEPS,
   drawPoseSkeleton,
   evaluateActivityFrame,
   loadPoseLandmarker,
   type ActivityConfig,
 } from "@/lib/poseDetection";
+import {
+  COACH_LANGUAGES,
+  VoiceCoach,
+  buildSpokenCue,
+  getCoachText,
+  type CoachLanguage,
+} from "@/lib/voiceCoach";
+import { AsanaVisualGuide } from "@/components/rehab/AsanaVisualGuide";
+import { loadCarePlan, type PrescribedSequenceStep } from "@/components/rehab/ClinicalCarePlanCard";
 import {
   fetchRehabGuidance,
   submitRehabLog,
@@ -36,10 +48,24 @@ export default function PracticeSession() {
   const [searchParams] = useSearchParams();
   const patientId = user?.id || "demo-patient";
 
-  const initialKey = searchParams.get("activity") || STARTER_ACTIVITIES[0].key;
-  const [selectedActivity, setSelectedActivity] = useState<ActivityConfig>(
-    () => STARTER_ACTIVITIES.find((a) => a.key === initialKey) || STARTER_ACTIVITIES[0]
+  const isSequenceMode = searchParams.get("mode") === "sequence";
+  const [sequence] = useState<PrescribedSequenceStep[]>(() =>
+    isSequenceMode ? loadCarePlan(patientId).sequence : []
   );
+  const [sequenceIndex, setSequenceIndex] = useState(0);
+  const [transitionSec, setTransitionSec] = useState<number | null>(null);
+  const [suryaStepIdx, setSuryaStepIdx] = useState(0);
+
+  const initialKey = searchParams.get("activity") || STARTER_ACTIVITIES[0].key;
+  const [selectedActivity, setSelectedActivity] = useState<ActivityConfig>(() => {
+    if (isSequenceMode && sequence.length > 0) {
+      const first = sequence[0];
+      const base =
+        STARTER_ACTIVITIES.find((a) => a.key === first.activityKey) || STARTER_ACTIVITIES[0];
+      return { ...base, targetDurationSec: first.durationSec };
+    }
+    return STARTER_ACTIVITIES.find((a) => a.key === initialKey) || STARTER_ACTIVITIES[0];
+  });
 
   const [modifiedMode, setModifiedMode] = useState(false);
   const [equipmentUsed, setEquipmentUsed] = useState(selectedActivity.defaultEquipment);
@@ -51,6 +77,8 @@ export default function PracticeSession() {
 
   const [feedback, setFeedback] = useState("Click Start Camera to begin privacy-first tracking.");
   const [matched, setMatched] = useState(false);
+  const [postureOk, setPostureOk] = useState(false);
+  const [postureScore, setPostureScore] = useState(0);
   const [formScore, setFormScore] = useState(0);
   const [confidence, setConfidence] = useState(0);
   const [holdSec, setHoldSec] = useState(0);
@@ -65,6 +93,9 @@ export default function PracticeSession() {
   const [discomfortNote, setDiscomfortNote] = useState("");
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState("");
+  const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const [voiceLang, setVoiceLang] = useState<CoachLanguage>("en");
+  const [voiceHint, setVoiceHint] = useState("");
 
   // Olostep guidance state
   const [guidance, setGuidance] = useState<RehabGuidanceResponse | null>(null);
@@ -79,8 +110,108 @@ export default function PracticeSession() {
   const prevLandmarksRef = useRef<NormalizedLandmark[] | null>(null);
   const repPhaseRef = useRef<"up" | "down">("down");
   const holdAccumRef = useRef<number>(0);
+  const matchedStreakRef = useRef<number>(0);
   const scoreSamplesRef = useRef<number[]>([]);
   const confSamplesRef = useRef<number[]>([]);
+  const voiceCoachRef = useRef<VoiceCoach>(new VoiceCoach());
+  const announcedCompleteRef = useRef(false);
+  const activeActivityRef = useRef<ActivityConfig>(selectedActivity);
+  const lastSuryaStepRef = useRef<number>(-1);
+  const transitionTimerRef = useRef<number | null>(null);
+  const sequenceIndexRef = useRef(sequenceIndex);
+  const voiceLangRef = useRef<CoachLanguage>(voiceLang);
+
+  useEffect(() => {
+    voiceLangRef.current = voiceLang;
+  }, [voiceLang]);
+
+  useEffect(() => {
+    activeActivityRef.current = selectedActivity;
+  }, [selectedActivity]);
+
+  useEffect(() => {
+    sequenceIndexRef.current = sequenceIndex;
+  }, [sequenceIndex]);
+
+  useEffect(() => {
+    voiceCoachRef.current.setEnabled(voiceEnabled);
+  }, [voiceEnabled]);
+
+  useEffect(() => {
+    const hasNative = voiceCoachRef.current.setLanguage(voiceLang);
+    if (!hasNative && voiceLang !== "en") {
+      setVoiceHint(
+        "No local voice pack found for this language in your browser. Open in Microsoft Edge for natural Hindi/Marathi/Spanish female voices, or install the language speech pack in Windows Settings."
+      );
+    } else {
+      setVoiceHint("");
+    }
+  }, [voiceLang]);
+
+  useEffect(() => {
+    return () => {
+      if (transitionTimerRef.current) window.clearInterval(transitionTimerRef.current);
+    };
+  }, []);
+
+  const advanceToSequenceStep = (nextIndex: number) => {
+    if (nextIndex >= sequence.length) return;
+    const step = sequence[nextIndex];
+    const base =
+      STARTER_ACTIVITIES.find((a) => a.key === step.activityKey) || STARTER_ACTIVITIES[0];
+    setSequenceIndex(nextIndex);
+    setSelectedActivity({ ...base, targetDurationSec: step.durationSec });
+    setTransitionSec(null);
+    setSuryaStepIdx(0);
+    lastSuryaStepRef.current = -1;
+    voiceCoachRef.current.speak(`Now starting ${base.name}.`, { priority: true });
+  };
+
+  const triggerStepTransition = (completedActivity: ActivityConfig) => {
+    // Save completed step automatically in sequence mode
+    submitRehabLog({
+      patient_id: patientId,
+      exercise_key: completedActivity.key,
+      exercise_name: completedActivity.name,
+      activity_type: completedActivity.type,
+      status: "completed",
+      completion_pct: 100,
+      actual_duration_sec: completedActivity.targetDurationSec,
+      equipment_used: completedActivity.defaultEquipment,
+      equipment_modified: modifiedMode,
+      source: "cv_camera",
+    }).catch(() => {});
+
+    const nextIndex = sequenceIndexRef.current + 1;
+    if (nextIndex >= sequence.length) {
+      setSessionComplete(true);
+      setSavedMsg("Full prescribed therapy sequence completed and saved!");
+      voiceCoachRef.current.speak(
+        "Amazing work. Your entire prescribed therapy sequence is complete.",
+        { priority: true }
+      );
+      return;
+    }
+
+    const nextStep = sequence[nextIndex];
+    const nextMeta = STARTER_ACTIVITIES.find((a) => a.key === nextStep.activityKey);
+      voiceCoachRef.current.speak(
+        getCoachText(voiceLang).restNext(nextMeta?.name || nextStep.activityKey),
+        { priority: true }
+      );
+    setTransitionSec(5);
+    if (transitionTimerRef.current) window.clearInterval(transitionTimerRef.current);
+    transitionTimerRef.current = window.setInterval(() => {
+      setTransitionSec((prev) => {
+        if (prev === null || prev <= 1) {
+          if (transitionTimerRef.current) window.clearInterval(transitionTimerRef.current);
+          advanceToSequenceStep(nextIndex);
+          return null;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+  };
 
   useEffect(() => {
     setEquipmentUsed(selectedActivity.defaultEquipment);
@@ -90,12 +221,15 @@ export default function PracticeSession() {
     setSavedMsg("");
     setGuidance(null);
     holdAccumRef.current = 0;
+    matchedStreakRef.current = 0;
+    announcedCompleteRef.current = false;
     repPhaseRef.current = "down";
     scoreSamplesRef.current = [];
     confSamplesRef.current = [];
   }, [selectedActivity]);
 
   const stopCamera = () => {
+    voiceCoachRef.current.stop();
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
     rafRef.current = null;
     if (streamRef.current) {
@@ -112,7 +246,7 @@ export default function PracticeSession() {
     setSavedMsg("");
     setLoadingModel(true);
     try {
-      const landmarker = await loadPoseLandmarker();
+      // Open webcam immediately so user doesn't wait on model download
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
         audio: false,
@@ -123,6 +257,12 @@ export default function PracticeSession() {
         await videoRef.current.play();
       }
       setCameraActive(true);
+      setFeedback("Camera ready — loading pose model...");
+      voiceCoachRef.current.speak(`Starting ${selectedActivity.name}. Get ready.`, {
+        priority: true,
+      });
+      const landmarker = await loadPoseLandmarker();
+      if (!streamRef.current) return;
       setLoadingModel(false);
       lastFrameRef.current = performance.now();
 
@@ -142,9 +282,10 @@ export default function PracticeSession() {
           const res = landmarker.detectForVideo(video, now);
           const ctx = canvas.getContext("2d");
           if (res.landmarks && res.landmarks[0]) {
+            const currentAct = activeActivityRef.current;
             const lm = res.landmarks[0];
             const ev = evaluateActivityFrame(
-              selectedActivity.key,
+              currentAct.key,
               lm,
               prevLandmarksRef.current,
               modifiedMode
@@ -152,45 +293,109 @@ export default function PracticeSession() {
             prevLandmarksRef.current = lm;
 
             setMatched(ev.matched);
+            setPostureOk(ev.postureOk);
+            setPostureScore(ev.postureScore);
             setFormScore(ev.formScore);
             setConfidence(ev.confidence);
             setFeedback(ev.feedback);
+            const spokenCue = buildSpokenCue(
+              currentAct.key,
+              ev.matched,
+              ev.postureOk,
+              ev.postureIssues[0],
+              ev.phase,
+              ev.feedback,
+              voiceLangRef.current
+            );
+            if (spokenCue) {
+              voiceCoachRef.current.speak(spokenCue);
+            } else if (
+              ev.matched &&
+              (currentAct.key === "sukhasana_meditation" ||
+                currentAct.key === "anulom_vilom" ||
+                currentAct.key === "bhramari" ||
+                currentAct.key === "box_breathing" ||
+                currentAct.key === "tadasana" ||
+                currentAct.key === "vrikshasana" ||
+                currentAct.key === "balasana")
+            ) {
+              voiceCoachRef.current.maybeCueBreath(6200, currentAct.key);
+            }
             if (ev.confidence >= 45) {
               scoreSamplesRef.current.push(ev.formScore);
               confSamplesRef.current.push(ev.confidence);
             }
 
-            if (selectedActivity.type === "exercise") {
+            if (currentAct.type === "exercise") {
               if (ev.phase === "up" && repPhaseRef.current === "down") {
                 repPhaseRef.current = "up";
               } else if (ev.phase === "down" && repPhaseRef.current === "up") {
                 repPhaseRef.current = "down";
                 setReps((prev) => {
                   const next = prev + 1;
-                  if (
-                    selectedActivity.targetReps &&
-                    next >= selectedActivity.targetReps
-                  ) {
-                    setSessionComplete(true);
+                  if (currentAct.targetReps && next >= currentAct.targetReps) {
+                    if (isSequenceMode && !announcedCompleteRef.current) {
+                      announcedCompleteRef.current = true;
+                      triggerStepTransition(currentAct);
+                    } else {
+                      setSessionComplete(true);
+                      if (!announcedCompleteRef.current) {
+                        announcedCompleteRef.current = true;
+                        voiceCoachRef.current.speak("Well done. Your session is complete.", {
+                          priority: true,
+                        });
+                      }
+                    }
                   }
                   return next;
                 });
               }
             } else if (ev.matched) {
-              holdAccumRef.current += deltaSec;
-              const whole = Math.min(
-                selectedActivity.targetDurationSec,
-                Math.floor(holdAccumRef.current)
-              );
-              setHoldSec(whole);
-              if (whole >= selectedActivity.targetDurationSec) {
-                setSessionComplete(true);
+              // Require 3 consecutive matched frames before advancing hold timer
+              // so momentary flickers or brief posture shifts don't add seconds.
+              matchedStreakRef.current += 1;
+              if (matchedStreakRef.current >= 3) {
+                holdAccumRef.current += deltaSec;
+                const whole = Math.min(
+                  currentAct.targetDurationSec,
+                  Math.floor(holdAccumRef.current)
+                );
+                setHoldSec(whole);
+
+                // Surya Namaskar 12-step guided cue progression
+                if (currentAct.key === "surya_namaskar") {
+                  const stepLen = currentAct.targetDurationSec / SURYA_NAMASKAR_STEPS.length;
+                  const idx = Math.min(
+                    SURYA_NAMASKAR_STEPS.length - 1,
+                    Math.floor(holdAccumRef.current / Math.max(1, stepLen))
+                  );
+                  if (idx !== lastSuryaStepRef.current) {
+                    lastSuryaStepRef.current = idx;
+                    setSuryaStepIdx(idx);
+                    voiceCoachRef.current.speak(SURYA_NAMASKAR_STEPS[idx], { priority: true });
+                  }
+                }
+
+                if (whole >= currentAct.targetDurationSec && !announcedCompleteRef.current) {
+                  announcedCompleteRef.current = true;
+                  if (isSequenceMode) {
+                    triggerStepTransition(currentAct);
+                  } else {
+                    setSessionComplete(true);
+                    voiceCoachRef.current.speak("Well done. Your session is complete.", {
+                      priority: true,
+                    });
+                  }
+                }
               }
+            } else {
+              matchedStreakRef.current = 0;
             }
 
-            if (ctx) drawPoseSkeleton(ctx, lm, canvas.width, canvas.height, ev.matched);
+            if (ctx) drawPoseSkeleton(ctx, lm, canvas.width, canvas.height, ev.matched, ev.postureOk);
           } else {
             if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+            matchedStreakRef.current = 0;
             setMatched(false);
             setFeedback("Step into the camera frame so your posture can be detected.");
           }
@@ -285,14 +490,53 @@ export default function PracticeSession() {
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="gap-1.5 -ml-2 mb-1"
-            onClick={() => navigate("/rehab")}
-          >
-            <ArrowLeft className="w-4 h-4" /> Back to Recovery Hub
-          </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="gap-1.5 -ml-2 mb-1"
+              onClick={() => navigate("/rehab")}
+            >
+              <ArrowLeft className="w-4 h-4" /> Back to Recovery Hub
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-1.5 ml-3 mb-1"
+              onClick={() => setVoiceEnabled((v) => !v)}
+            >
+              {voiceEnabled ? (
+                <>
+                  <Volume2 className="w-4 h-4 text-emerald-600" /> Voice Coach On
+                </>
+              ) : (
+                <>
+                  <VolumeX className="w-4 h-4 text-muted-foreground" /> Voice Coach Off
+                </>
+              )}
+            </Button>
+            <select
+              aria-label="Voice coach language"
+              value={voiceLang}
+              onChange={(e) => {
+                const next = e.target.value as CoachLanguage;
+                setVoiceLang(next);
+                voiceCoachRef.current.setLanguage(next);
+                voiceCoachRef.current.speak(
+                  getCoachText(next).starting(selectedActivity.name),
+                  { priority: true }
+                );
+              }}
+              className="ml-2 mb-1 h-9 rounded-lg border border-slate-300 dark:border-slate-700 bg-background px-2.5 text-xs font-medium"
+            >
+              {COACH_LANGUAGES.map((l) => (
+                <option key={l.code} value={l.code}>
+                  {l.label}
+                </option>
+              ))}
+            </select>
+            {voiceHint && (
+              <p className="text-[11px] text-amber-600 dark:text-amber-400 mt-1">{voiceHint}</p>
+            )}
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight flex items-center gap-2">
             <Camera className="w-6 h-6 text-emerald-600" />
             Live CV Practice Session
@@ -303,6 +547,59 @@ export default function PracticeSession() {
           </p>
         </div>
       </div>
+
+      {/* Sequence Progress Banner (when following Doctor's ordered therapy flow) */}
+      {isSequenceMode && sequence.length > 0 && (
+        <Card className="border-emerald-500/40 bg-emerald-500/5">
+          <CardContent className="p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="space-y-1">
+              <div className="font-semibold text-sm text-emerald-700 dark:text-emerald-300">
+                Prescribed Sequence — Step {sequenceIndex + 1} of {sequence.length}
+              </div>
+              <div className="text-muted-foreground">
+                Current: <span className="font-medium text-foreground">{selectedActivity.name}</span>{" "}
+                ({selectedActivity.targetDurationSec}s)
+                {sequenceIndex + 1 < sequence.length && (
+                  <>
+                    {" "}
+                    · Next:{" "}
+                    <span className="font-medium">
+                      {STARTER_ACTIVITIES.find((a) => a.key === sequence[sequenceIndex + 1].activityKey)
+                        ?.name || sequence[sequenceIndex + 1].activityKey}
+                    </span>
+                  </>
+                )}
+              </div>
+              {transitionSec !== null && (
+                <div className="text-amber-600 dark:text-amber-400 font-semibold">
+                  Resting {transitionSec}s — advancing automatically...
+                </div>
+              )}
+            </div>
+            {sequenceIndex + 1 < sequence.length && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => advanceToSequenceStep(sequenceIndex + 1)}
+              >
+                Skip to Next Step
+              </Button>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Surya Namaskar 12-Step Live Guide */}
+      {selectedActivity.key === "surya_namaskar" && (
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
+          <span className="font-semibold text-amber-800 dark:text-amber-200">
+            Active Surya Namaskar Step: {SURYA_NAMASKAR_STEPS[suryaStepIdx]}
+          </span>
+          <span className="text-muted-foreground">
+            {suryaStepIdx + 1} / {SURYA_NAMASKAR_STEPS.length}
+          </span>
+        </div>
+      )}
 
       {/* Activity Switcher */}
       <div className="flex flex-wrap gap-2">
@@ -376,7 +673,7 @@ export default function PracticeSession() {
                   {matched ? "Pose Matched" : "Adjusting"}
                 </Badge>
                 <Badge variant="outline" className="bg-black/60 text-white border-white/20">
-                  Form {formScore}% · Cam {confidence}%
+                  Posture {postureOk ? `${postureScore}%` : `${postureScore}% ⚠`} · Form {formScore}% · Cam {confidence}%
                 </Badge>
               </div>
             )}
@@ -392,6 +689,7 @@ export default function PracticeSession() {
 
         {/* Controls & Progress */}
         <div className="lg:col-span-4 space-y-4">
+          <AsanaVisualGuide activityKey={selectedActivity.key} compact />
           <Card>
             <CardHeader className="pb-3">
               <CardTitle className="text-base">Session Progress</CardTitle>

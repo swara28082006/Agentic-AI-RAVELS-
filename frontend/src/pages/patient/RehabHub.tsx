@@ -17,6 +17,9 @@ import {
   Sparkles,
 } from "lucide-react";
 import { RecoveryTimelineCard } from "@/components/rehab/RecoveryTimelineCard";
+import { AsanaVisualGuide } from "@/components/rehab/AsanaVisualGuide";
+import { ClinicalCarePlanCard } from "@/components/rehab/ClinicalCarePlanCard";
+import { STARTER_ACTIVITIES } from "@/lib/poseDetection";
 import {
   createRehabPlan,
   fetchRehabGuidance,
@@ -145,7 +148,7 @@ export default function RehabHub() {
             {timeline?.storage_mode && (
               <Badge variant="outline" className="text-[11px] gap-1">
                 <Database className="w-3 h-3" />
-                {timeline.storage_mode === "supabase" ? "Supabase Live" : "Seeded Demo Store"}
+                {timeline.storage_mode === "supabase" ? "Supabase Live" : "Local Memory"}
               </Badge>
             )}
           </div>
@@ -208,6 +211,40 @@ export default function RehabHub() {
 
       {timeline && (
         <>
+          {/* Doctor's Integrated Care Plan: Diagnosis + Reports + Meds + Ordered Therapy Sequence */}
+          <ClinicalCarePlanCard
+            patientId={patientId}
+            viewerRole={viewerRole}
+            onStartSequence={() => navigate("/rehab/practice?mode=sequence")}
+          />
+
+          {/* Visual Asana & Exercise Pose Library */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-semibold">
+                Visual Asana, Surya Namaskar &amp; Pranayama Library ({STARTER_ACTIVITIES.length})
+              </h2>
+              <span className="text-xs text-muted-foreground">
+                Follow the posture guide before starting camera practice
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {STARTER_ACTIVITIES.map((act) => (
+                <div key={act.key} className="flex flex-col gap-2">
+                  <AsanaVisualGuide activityKey={act.key} compact />
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="rounded-xl gap-1.5"
+                    onClick={() => navigate(`/rehab/practice?activity=${act.key}`)}
+                  >
+                    <Camera className="w-3.5 h-3.5" /> Practice {act.type}
+                  </Button>
+                </div>
+              ))}
+            </div>
+          </div>
+
           <RecoveryTimelineCard
             timeline={timeline}
             viewerRole={viewerRole}
