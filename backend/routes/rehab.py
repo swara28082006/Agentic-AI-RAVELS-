@@ -7,7 +7,7 @@ Uses Supabase when available and falls back to an in-memory seeded store so the
 shared patient–clinician demo works immediately even before running the SQL migration.
 """
 import uuid
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 from typing import Any, Dict, List, Literal, Optional
 
 from fastapi import APIRouter, HTTPException, Query
@@ -131,15 +131,15 @@ def _load_patient_data(patient_id: str):
 
 # ── Pydantic Request Models ──────────────────────────────────────────────────
 class CreatePlanRequest(BaseModel):
-    patient_id: str
-    exercise_key: str
-    exercise_name: str
+    patient_id: str = Field(..., min_length=1)
+    exercise_key: str = Field(..., min_length=1)
+    exercise_name: str = Field(..., min_length=1)
     activity_type: ActivityType = "asana"
-    target_sets: int = 1
-    target_reps: Optional[int] = None
-    target_duration_sec: int = 30
+    target_sets: int = Field(default=1, ge=1, le=20)
+    target_reps: Optional[int] = Field(default=None, ge=1, le=200)
+    target_duration_sec: int = Field(default=30, ge=5, le=1800)
     expected_equipment: str = "Yoga mat"
-    frequency_per_week: int = 5
+    frequency_per_week: int = Field(default=5, ge=1, le=7)
     notes: Optional[str] = None
 
 
@@ -188,25 +188,30 @@ async def get_rehab_plans(patient_id: str):
 
 @router.post("/plans")
 async def create_rehab_plan(req: CreatePlanRequest):
-    plans, _ = _get_store(req.patient_id)
+    plans, _, storage_mode = _load_patient_data(req.patient_id)
+    if any(p.get("exercise_key") == req.exercise_key and p.get("active", True) for p in plans):
+        raise HTTPException(
+            status_code=409,
+            detail=f"An active plan with exercise_key '{req.exercise_key}' already exists.",
+        )
+
     plan = req.model_dump()
     plan["id"] = str(uuid.uuid4())
     plan["active"] = True
     plan["created_at"] = datetime.now(timezone.utc).isoformat()
 
-    storage_mode = "memory_demo"
-    sb = _get_sb()
-    if sb is not None:
+    if storage_mode == "supabase":
+        sb = _get_sb()
         try:
             inserted = sb.table("exercise_plans").insert(plan).execute()
             if inserted.data:
                 plan = inserted.data[0]
-                storage_mode = "supabase"
+            return {"success": True, "storage_mode": "supabase", "plan": plan}
         except Exception:
-            pass
+            storage_mode = "memory_demo"
 
-    if storage_mode == "memory_demo":
-        plans.append(plan)
+    mem_plans, _ = _get_store(req.patient_id)
+    mem_plans.append(plan)
     return {"success": True, "storage_mode": storage_mode, "plan": plan}
 
 
@@ -214,7 +219,15 @@ async def create_rehab_plan(req: CreatePlanRequest):
 async def log_rehab_session(req: LogSessionRequest):
     plans, logs, storage_mode = _load_patient_data(req.patient_id)
     now_iso = datetime.now(timezone.utc).isoformat()
-    scheduled = req.scheduled_for or date.today().isoformat()
+    raw_scheduled = (req.scheduled_for or date.today().isoformat()).strip()[:10]
+    try:
+        date.fromisoformat(raw_scheduled)
+    except ValueError:
+        raise HTTPException(
+            status_code=400,
+            detail="scheduled_for must be a valid YYYY-MM-DD date.",
+        )
+    scheduled = raw_scheduled
 
     # Automatically supersede any previous log for the same (exercise, date)
     supersedes_id = req.supersedes_log_id
@@ -312,4 +325,5 @@ async def reset_rehab_demo(patient_id: str):
     _MEMORY_LOGS.pop(patient_id, None)
     plans, logs = _get_store(patient_id)
     timeline = agent.build_timeline(patient_id, plans, logs, days=7)
-    return {"success": True, "timeline": timeline}
+    timeline["storage_mode"] = "memory_demo"
+    return {"success": True, "storage_mode": "memory_demo", "timeline": timeline}

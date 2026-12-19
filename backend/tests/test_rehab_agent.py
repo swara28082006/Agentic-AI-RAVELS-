@@ -110,6 +110,35 @@ class TestRehabRecoveryAgent(unittest.TestCase):
         )
         self.assertIn("resistance band", safe_q)
 
+        # Reject expanded personal patterns
+        with self.assertRaises(ValueError):
+            self.agent.build_safe_guidance_query("patient name John yoga", "form")
+        with self.assertRaises(ValueError):
+            self.agent.build_safe_guidance_query("i feel dizzy during tree pose", "form")
+
+    def test_corrupted_discomfort_and_self_supersede_do_not_crash(self):
+        today_iso = self.today.isoformat()
+        logs = [
+            {
+                "id": "self-ref",
+                "exercise_key": "tadasana",
+                "scheduled_for": today_iso,
+                "recorded_at": f"{today_iso}T09:00:00+00:00",
+                "status": "completed",
+                "completion_pct": 180,  # out of range -> clamped to 100
+                "discomfort_level": "not-a-number",  # invalid -> coerced to None
+                "supersedes_log_id": "self-ref",  # self-reference -> ignored
+                "source": "cv_camera",
+            }
+        ]
+        tl = self.agent.build_timeline("p1", self.plans, logs, days=7)
+        self.assertEqual(tl["counts"]["completed"], 1)
+        row = next(
+            r for r in tl["rows"] if r["exercise_key"] == "tadasana" and r["date"] == today_iso
+        )
+        self.assertEqual(row["completion_pct"], 100)
+        self.assertIsNone(row["discomfort_level"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -29,7 +29,7 @@ VALID_STATUSES = {
 }
 
 PERSONAL_PATTERN = re.compile(
-    r"\b(my|mine|i have|i am|i'm|i take|i use|patient record|patient id|uhid)\b",
+    r"\b(my|mine|i have|i am|i'm|i take|i use|i feel|patient record|patient id|patient name|uhid|phone|email|address)\b",
     re.IGNORECASE,
 )
 
@@ -90,7 +90,7 @@ class RehabRecoveryAgent(BaseAgent):
 
         plans = context.get("plans") or []
         logs = context.get("logs") or []
-        days = int(context.get("days") or 7)
+        days = max(1, min(30, int(context.get("days") or 7)))
         timeline = self.build_timeline(patient_id=patient_id, plans=plans, logs=logs, days=days)
 
         if action == "reminders":
@@ -125,8 +125,16 @@ class RehabRecoveryAgent(BaseAgent):
         is_late_log = logged_delay_days >= 1 or item.get("source") == "backfill"
         item["logged_delay_days"] = logged_delay_days
         item["is_late_log"] = is_late_log
+        raw_discomfort = item.get("discomfort_level")
+        discomfort_num: Optional[int] = None
+        if raw_discomfort is not None:
+            try:
+                discomfort_num = max(0, min(10, int(raw_discomfort)))
+            except (TypeError, ValueError):
+                discomfort_num = None
+        item["discomfort_level"] = discomfort_num
         item["needs_clinician_review"] = item.get("status") == "stopped_discomfort" or (
-            item.get("discomfort_level") is not None and int(item["discomfort_level"]) >= 5
+            discomfort_num is not None and discomfort_num >= 5
         )
         return item
 
@@ -138,13 +146,16 @@ class RehabRecoveryAgent(BaseAgent):
         days: int = 7,
     ) -> Dict[str, Any]:
         """Merge prescribed weekly plan with latest effective logs per (exercise, day)."""
+        days = max(1, min(30, int(days)))
         today = date.today()
         date_window = [(today - timedelta(days=offset)).isoformat() for offset in range(days - 1, -1, -1)]
 
+        # Ignore self-referencing supersedes_log_id so a corrupted row cannot hide itself
         superseded_ids = {
             str(entry["supersedes_log_id"])
             for entry in logs
             if entry.get("supersedes_log_id")
+            and str(entry["supersedes_log_id"]) != str(entry.get("id"))
         }
 
         annotated_logs = [self.annotate_log(entry) for entry in logs]
@@ -181,6 +192,10 @@ class RehabRecoveryAgent(BaseAgent):
                     status = log.get("status", "unlogged_gap")
                     if status not in VALID_STATUSES:
                         status = "unlogged_gap"
+                    try:
+                        pct = max(0, min(100, int(log.get("completion_pct") or 0)))
+                    except (TypeError, ValueError):
+                        pct = 0
                     counts[status] += 1
                     if log.get("is_late_log"):
                         counts["late_logs"] += 1
@@ -211,7 +226,7 @@ class RehabRecoveryAgent(BaseAgent):
                             "target_reps": plan.get("target_reps"),
                             "expected_equipment": plan.get("expected_equipment", "Yoga mat"),
                             "status": status,
-                            "completion_pct": log.get("completion_pct", 0),
+                            "completion_pct": pct,
                             "actual_duration_sec": log.get("actual_duration_sec"),
                             "actual_reps": log.get("actual_reps"),
                             "form_score": log.get("form_score"),
