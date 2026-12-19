@@ -14,6 +14,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from agents.rehab_recovery_agent import RehabRecoveryAgent
+from resource_load import _get_sb
 
 router = APIRouter(prefix="/rehab", tags=["Home Recovery & CV Rehab"])
 agent = RehabRecoveryAgent()
@@ -198,6 +199,32 @@ def _get_store(patient_id: str):
     return _MEMORY_PLANS[patient_id], _MEMORY_LOGS[patient_id]
 
 
+def _load_patient_data(patient_id: str):
+    """Load from Supabase when migrated; fall back cleanly to seeded demo store."""
+    sb = _get_sb()
+    if sb is not None:
+        try:
+            plans_res = (
+                sb.table("exercise_plans")
+                .select("*")
+                .eq("patient_id", patient_id)
+                .eq("active", True)
+                .execute()
+            )
+            logs_res = (
+                sb.table("exercise_session_logs")
+                .select("*")
+                .eq("patient_id", patient_id)
+                .execute()
+            )
+            if plans_res.data:
+                return plans_res.data, (logs_res.data or []), "supabase"
+        except Exception:
+            pass
+    plans, logs = _get_store(patient_id)
+    return plans, logs, "memory_demo"
+
+
 # ── Pydantic Request Models ──────────────────────────────────────────────────
 class CreatePlanRequest(BaseModel):
     patient_id: str
@@ -246,8 +273,13 @@ class RehabGuidanceRequest(BaseModel):
 # ── Endpoints ────────────────────────────────────────────────────────────────
 @router.get("/plans/{patient_id}")
 async def get_rehab_plans(patient_id: str):
-    plans, _ = _get_store(patient_id)
-    return {"success": True, "patient_id": patient_id, "plans": plans}
+    plans, _, storage_mode = _load_patient_data(patient_id)
+    return {
+        "success": True,
+        "patient_id": patient_id,
+        "storage_mode": storage_mode,
+        "plans": plans,
+    }
 
 
 @router.post("/plans")
@@ -257,13 +289,26 @@ async def create_rehab_plan(req: CreatePlanRequest):
     plan["id"] = str(uuid.uuid4())
     plan["active"] = True
     plan["created_at"] = datetime.now(timezone.utc).isoformat()
-    plans.append(plan)
-    return {"success": True, "plan": plan}
+
+    storage_mode = "memory_demo"
+    sb = _get_sb()
+    if sb is not None:
+        try:
+            inserted = sb.table("exercise_plans").insert(plan).execute()
+            if inserted.data:
+                plan = inserted.data[0]
+                storage_mode = "supabase"
+        except Exception:
+            pass
+
+    if storage_mode == "memory_demo":
+        plans.append(plan)
+    return {"success": True, "storage_mode": storage_mode, "plan": plan}
 
 
 @router.post("/logs")
 async def log_rehab_session(req: LogSessionRequest):
-    plans, logs = _get_store(req.patient_id)
+    plans, logs, storage_mode = _load_patient_data(req.patient_id)
     now_iso = datetime.now(timezone.utc).isoformat()
     scheduled = req.scheduled_for or date.today().isoformat()
 
@@ -284,12 +329,28 @@ async def log_rehab_session(req: LogSessionRequest):
     if not entry.get("performed_at") and req.status in {"completed", "partial", "stopped_discomfort"}:
         entry["performed_at"] = f"{scheduled[:10]}T09:00:00+00:00"
     entry["supersedes_log_id"] = supersedes_id
-    logs.append(entry)
+
+    if storage_mode == "supabase":
+        sb = _get_sb()
+        try:
+            inserted = sb.table("exercise_session_logs").insert(entry).execute()
+            if inserted.data:
+                entry = inserted.data[0]
+            logs.append(entry)
+        except Exception:
+            _, mem_logs = _get_store(req.patient_id)
+            mem_logs.append(entry)
+            plans, logs = _get_store(req.patient_id)
+            storage_mode = "memory_demo"
+    else:
+        logs.append(entry)
 
     annotated = agent.annotate_log(entry)
     timeline = agent.build_timeline(req.patient_id, plans, logs, days=7)
+    timeline["storage_mode"] = storage_mode
     return {
         "success": True,
+        "storage_mode": storage_mode,
         "log": annotated,
         "timeline": timeline,
         "reminder_decisions": timeline["reminder_decisions"],
@@ -298,19 +359,25 @@ async def log_rehab_session(req: LogSessionRequest):
 
 @router.get("/timeline/{patient_id}")
 async def get_rehab_timeline(patient_id: str, days: int = Query(default=7, ge=1, le=30)):
-    plans, logs = _get_store(patient_id)
+    plans, logs, storage_mode = _load_patient_data(patient_id)
     timeline = agent.build_timeline(patient_id, plans, logs, days=days)
-    return {"success": True, "timeline": timeline}
+    timeline["storage_mode"] = storage_mode
+    return {"success": True, "storage_mode": storage_mode, "timeline": timeline}
 
 
 @router.get("/reminder-decision/{patient_id}")
 async def get_reminder_decisions(patient_id: str):
-    plans, logs = _get_store(patient_id)
+    plans, logs, storage_mode = _load_patient_data(patient_id)
     result = await agent.run(
         "reminders",
         {"action": "reminders", "patient_id": patient_id, "plans": plans, "logs": logs, "days": 7},
     )
-    return {"success": result.success, "data": result.data, "message": result.message}
+    return {
+        "success": result.success,
+        "storage_mode": storage_mode,
+        "data": result.data,
+        "message": result.message,
+    }
 
 
 @router.post("/guidance")

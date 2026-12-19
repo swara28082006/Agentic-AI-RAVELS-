@@ -99,7 +99,21 @@ export interface RehabTimeline {
   discomfort_alerts: DiscomfortAlert[];
   rows: RehabTimelineRow[];
   reminder_decisions: ReminderDecision[];
+  storage_mode?: "supabase" | "memory_demo";
   updated_at: string;
+}
+
+export interface CreatePlanPayload {
+  patient_id: string;
+  exercise_key: string;
+  exercise_name: string;
+  activity_type: ActivityType;
+  target_sets?: number;
+  target_reps?: number | null;
+  target_duration_sec?: number;
+  expected_equipment?: string;
+  frequency_per_week?: number;
+  notes?: string;
 }
 
 export interface LogSessionPayload {
@@ -176,6 +190,20 @@ export async function fetchRehabGuidance(params: {
     const err = await res.json().catch(() => ({}));
     throw new Error(err.detail || `Olostep guidance failed (${res.status})`);
   }
+  return res.json();
+}
+
+export async function createRehabPlan(payload: CreatePlanPayload): Promise<{
+  success: boolean;
+  storage_mode?: string;
+  plan: RehabPlan;
+}> {
+  const res = await fetch(`${API_BASE_URL}/rehab/plans`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(`Failed to create plan (${res.status})`);
   return res.json();
 }
 

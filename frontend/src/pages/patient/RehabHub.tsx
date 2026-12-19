@@ -7,16 +7,23 @@ import { Badge } from "@/components/ui/Badge";
 import {
   BellOff,
   BellRing,
+  BookOpen,
   Camera,
+  Database,
   Loader2,
+  Plus,
   RotateCcw,
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
 import { RecoveryTimelineCard } from "@/components/rehab/RecoveryTimelineCard";
 import {
+  createRehabPlan,
+  fetchRehabGuidance,
   fetchRehabTimeline,
   resetRehabDemo,
+  type ActivityType,
+  type RehabGuidanceResponse,
   type RehabTimeline,
 } from "@/lib/rehabApi";
 
@@ -30,6 +37,23 @@ export default function RehabHub() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [resetting, setResetting] = useState(false);
+
+  // Clinician plan creator
+  const [newName, setNewName] = useState("");
+  const [newType, setNewType] = useState<ActivityType>("asana");
+  const [newDuration, setNewDuration] = useState(30);
+  const [newReps, setNewReps] = useState("");
+  const [newEquipment, setNewEquipment] = useState("Yoga mat");
+  const [creatingPlan, setCreatingPlan] = useState(false);
+
+  // Hub Olostep guidance panel
+  const [guidanceActivity, setGuidanceActivity] = useState("Vrikshasana (Tree Pose)");
+  const [guidanceType, setGuidanceType] = useState<"form" | "equipment" | "discomfort_safety">(
+    "form"
+  );
+  const [guidance, setGuidance] = useState<RehabGuidanceResponse | null>(null);
+  const [guidanceLoading, setGuidanceLoading] = useState(false);
+  const [guidanceError, setGuidanceError] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -59,13 +83,71 @@ export default function RehabHub() {
     }
   };
 
+  const handleCreatePlan = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newName.trim()) return;
+    setCreatingPlan(true);
+    setError("");
+    try {
+      const key = newName
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "_")
+        .replace(/^_|_$/g, "");
+      await createRehabPlan({
+        patient_id: patientId,
+        exercise_key: key || `custom_${Date.now()}`,
+        exercise_name: newName.trim(),
+        activity_type: newType,
+        target_duration_sec: newDuration,
+        target_reps: newType === "exercise" && newReps ? Number(newReps) : null,
+        expected_equipment: newEquipment.trim() || "Yoga mat",
+        frequency_per_week: 5,
+      });
+      const updated = await fetchRehabTimeline(patientId, 7);
+      setTimeline(updated);
+      setNewName("");
+      setNewReps("");
+    } catch (err: any) {
+      setError(err?.message || "Could not add prescribed activity.");
+    } finally {
+      setCreatingPlan(false);
+    }
+  };
+
+  const handleAskOlostep = async () => {
+    setGuidanceLoading(true);
+    setGuidanceError("");
+    try {
+      const selectedPlan = timeline?.plans.find((p) => p.exercise_name === guidanceActivity);
+      const res = await fetchRehabGuidance({
+        activity: guidanceActivity,
+        query_type: guidanceType,
+        equipment: selectedPlan?.expected_equipment,
+      });
+      setGuidance(res);
+    } catch (err: any) {
+      setGuidanceError(err?.message || "Olostep guidance failed.");
+    } finally {
+      setGuidanceLoading(false);
+    }
+  };
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-3.5 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300 mb-3">
-            <Sparkles className="w-3.5 h-3.5" />
-            Dedicated Recovery Agent · Camera CV + Gap Reconciliation
+          <div className="flex flex-wrap items-center gap-2 mb-3">
+            <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-3.5 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+              <Sparkles className="w-3.5 h-3.5" />
+              Dedicated Recovery Agent · Camera CV + Gap Reconciliation
+            </div>
+            {timeline?.storage_mode && (
+              <Badge variant="outline" className="text-[11px] gap-1">
+                <Database className="w-3 h-3" />
+                {timeline.storage_mode === "supabase" ? "Supabase Live" : "Seeded Demo Store"}
+              </Badge>
+            )}
           </div>
           <h1 className="text-3xl font-bold tracking-tight">Home Recovery Hub</h1>
           <p className="text-sm text-muted-foreground max-w-2xl mt-1">
@@ -171,6 +253,173 @@ export default function RehabHub() {
               ))}
             </CardContent>
           </Card>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* Clinician Plan Prescriber */}
+            {viewerRole === "clinician" && (
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-base flex items-center gap-2">
+                    <Plus className="w-4 h-4 text-emerald-600" />
+                    Assign New Home Activity
+                  </CardTitle>
+                  <p className="text-xs text-muted-foreground">
+                    Adds a prescribed yoga asana, exercise, or meditation directly to the shared
+                    7-day recovery plan.
+                  </p>
+                </CardHeader>
+                <CardContent>
+                  <form onSubmit={handleCreatePlan} className="space-y-3 text-xs">
+                    <div>
+                      <label className="block font-medium mb-1">Activity name</label>
+                      <input
+                        type="text"
+                        required
+                        value={newName}
+                        onChange={(e) => setNewName(e.target.value)}
+                        placeholder="e.g., Balasana (Child's Pose)"
+                        className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-background px-2.5 py-2"
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      <div>
+                        <label className="block font-medium mb-1">Type</label>
+                        <select
+                          value={newType}
+                          onChange={(e) => setNewType(e.target.value as ActivityType)}
+                          className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-background px-2 py-2"
+                        >
+                          <option value="asana">Asana</option>
+                          <option value="exercise">Exercise</option>
+                          <option value="meditation">Meditation</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block font-medium mb-1">Target sec</label>
+                        <input
+                          type="number"
+                          min={10}
+                          max={600}
+                          value={newDuration}
+                          onChange={(e) => setNewDuration(Number(e.target.value))}
+                          className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-background px-2 py-2"
+                        />
+                      </div>
+                      {newType === "exercise" && (
+                        <div>
+                          <label className="block font-medium mb-1">Target reps</label>
+                          <input
+                            type="number"
+                            min={1}
+                            max={100}
+                            value={newReps}
+                            onChange={(e) => setNewReps(e.target.value)}
+                            placeholder="10"
+                            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-background px-2 py-2"
+                          />
+                        </div>
+                      )}
+                    </div>
+                    <div>
+                      <label className="block font-medium mb-1">Expected equipment</label>
+                      <input
+                        type="text"
+                        value={newEquipment}
+                        onChange={(e) => setNewEquipment(e.target.value)}
+                        className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-background px-2.5 py-2"
+                      />
+                    </div>
+                    <Button type="submit" size="sm" disabled={creatingPlan} className="gap-2">
+                      <Plus className="w-4 h-4" />
+                      {creatingPlan ? "Adding..." : "Add to Shared Plan"}
+                    </Button>
+                  </form>
+                </CardContent>
+              </Card>
+            )}
+
+            {/* Privacy-Safe Olostep Guidance Panel */}
+            <Card className={viewerRole === "clinician" ? "" : "lg:col-span-2"}>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base flex items-center gap-2">
+                  <BookOpen className="w-4 h-4 text-cyan-600" />
+                  Olostep Safe Form, Equipment &amp; Precaution Lookup
+                </CardTitle>
+                <p className="text-xs text-muted-foreground">
+                  Queries public health sources only — no patient IDs, records, or camera frames are
+                  ever sent.
+                </p>
+              </CardHeader>
+              <CardContent className="space-y-3 text-xs">
+                <div className="flex flex-wrap gap-2">
+                  <select
+                    value={guidanceActivity}
+                    onChange={(e) => setGuidanceActivity(e.target.value)}
+                    className="rounded-lg border border-slate-300 dark:border-slate-700 bg-background px-2.5 py-2 min-w-[200px]"
+                  >
+                    {timeline.plans.map((p) => (
+                      <option key={p.exercise_key} value={p.exercise_name}>
+                        {p.exercise_name}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={guidanceType}
+                    onChange={(e) =>
+                      setGuidanceType(
+                        e.target.value as "form" | "equipment" | "discomfort_safety"
+                      )
+                    }
+                    className="rounded-lg border border-slate-300 dark:border-slate-700 bg-background px-2.5 py-2"
+                  >
+                    <option value="form">Safe Form &amp; Beginner Cues</option>
+                    <option value="equipment">Home Equipment Substitutes</option>
+                    <option value="discomfort_safety">When to Stop (Discomfort Safety)</option>
+                  </select>
+                  <Button size="sm" onClick={handleAskOlostep} disabled={guidanceLoading}>
+                    {guidanceLoading ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" /> Searching...
+                      </>
+                    ) : (
+                      "Ask Olostep"
+                    )}
+                  </Button>
+                </div>
+
+                {guidanceError && (
+                  <div className="rounded-lg bg-amber-500/10 border border-amber-500/30 p-2.5 text-amber-700 dark:text-amber-300">
+                    {guidanceError}
+                  </div>
+                )}
+
+                {guidance && (
+                  <div className="rounded-xl bg-slate-100 dark:bg-slate-900 p-3.5 space-y-2">
+                    <div className="whitespace-pre-wrap leading-relaxed">{guidance.answer}</div>
+                    {guidance.sources.length > 0 && (
+                      <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-1">
+                        <div className="font-semibold">Sources:</div>
+                        {guidance.sources.map((url) => (
+                          <a
+                            key={url}
+                            href={url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="block text-cyan-600 hover:underline truncate"
+                          >
+                            {url}
+                          </a>
+                        ))}
+                      </div>
+                    )}
+                    <div className="text-[10px] text-muted-foreground pt-1">
+                      {guidance.disclaimer}
+                    </div>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
         </>
       )}
     </div>
