@@ -1,7 +1,7 @@
 <div align="center">
 
 # 🏥 MyHealthChain (Stelix)
-### *Enterprise Hybrid Quantum Machine Learning (QML) Clinical Platform & Autonomous Emergency Healthcare Infrastructure*
+### *A Hybrid Quantum-Clinical Platform for Early Detection, Emergency Triage, and Connected Care*
 
 <br/>
 
@@ -42,16 +42,17 @@
 
 ## 🎯 1. Executive Summary
 
-MyHealthChain is a unified clinical platform designed to improve early disease detection, emergency triage, hospital operations, and privacy-preserving healthcare research. It combines classical machine learning with quantum machine learning, supports explainable predictions, and provides practical integration with electronic health records and hospital workflows.
+MyHealthChain is a unified healthcare platform for early disease detection, emergency triage, hospital operations, and privacy-preserving medical research. It combines classical and quantum machine learning with practical clinical workflows, explainable predictions, electronic health record integration, and opt-in sourced health research.
 
 ### 🚨 Healthcare Challenges Solved by MyHealthChain:
 1. **The Classical ML Diagnostic Plateau:** Classical models (Logistic Regression, Random Forests, XGBoost) encounter high variance and feature collinearity when assessing early sub-clinical pathology across constrained patient cohorts.
 2. **Emergency Room Triage Bottlenecks:** ER overcrowding causes critical patients (ESI 1–2) to wait dangerously long, while hospital operations lack real-time predictive visibility into regional bed occupancy and oxygen supply.
 3. **Fragmented Hospital Operations & Siloed EHRs:** Traditional hospital systems operate in isolated silos, lacking computerized physician orders (CPOE), bedside 5-Rights medication safety (eMAR), and ABDM/HL7 FHIR v4.0 national standards.
 4. **Data Privacy & Medical Imaging Isolation:** Hospitals cannot legally centralize raw patient radiographs (HIPAA, GDPR, DPDP Act 2023), limiting multi-hospital diagnostic model retraining.
+5. **Time-Sensitive General Health Research:** Users need a governed way to request current, source-backed general health information without mixing it into personal clinical diagnosis.
 
 ### 💡 The Unified Solution:
-**MyHealthChain** bridges **sub-clinical early disease detection via a 4-Stage Hybrid QML Pipeline** with an enterprise-grade **Autonomous Emergency Clinical Hospital Management System (HMS)** and **Byzantine-resilient Federated Retraining Network**.
+**MyHealthChain** connects early disease detection through a 4-stage hybrid QML pipeline with an autonomous emergency hospital management system, privacy-preserving federated learning, and opt-in sourced health research.
 
 ---
 
@@ -164,6 +165,8 @@ Evaluated under strict scientific conditions on the authentic **UCI Cleveland He
 1. **Patient Portal (`/patient/health-tracker`, `/patient/analysis`):**
    - Interactive QML Disease Prediction telemetry card with live circuit parameters.
    - Multimodal document OCR (Gemini 2.0 Flash) parsing lab PDFs and vitals.
+   - OpenCV-assisted image preprocessing for clinical media and document workflows.
+   - Explicit `Research:` chat mode powered by Olostep for sourced, general health questions.
    - Physical Smart Health Card QR generation with 4-digit PIN access security.
    - Decentralized IPFS document archive and granular physician consent controls.
 2. **Doctor Portal (`/doctor/dashboard`, `/doctor/patient-view`):**
@@ -171,6 +174,7 @@ Evaluated under strict scientific conditions on the authentic **UCI Cleveland He
    - Bedside QR scanning to immediately pull encrypted medical records from Pinata IPFS.
    - Authoritative manual clinical override for AI classifications.
    - Digital prescription authoring with instant pharmacy dispatch.
+   - Medical image and report workflows supported by OpenCV-based image processing.
 3. **Pharmacist Portal (`/pharmacist/dashboard`):**
    - Active prescription fulfillment queue with real-time stock management.
    - Pharmacist AI Agent checking drug-drug interactions and dosage safety.
@@ -226,6 +230,8 @@ For multi-hospital diagnostic retraining across imaging modalities without centr
 | **Health Risk Model** | **Scikit-Learn (Random Forest)** | OCR vital parsing & chronic risk scoring (Healthy/Warning/Critical) |
 | **Hospital Surge Forecaster** | **Custom 4-Signal Algorithm** | +1h and +4h emergency patient volume forecasting |
 | **Strategic Reasoning & OCR** | **Google Gemini 2.0 Flash** | Multimodal clinical report analysis and executive command analytics |
+| **Medical Image Processing** | **OpenCV** | Image preprocessing, decoding, and computer-vision workflows |
+| **Sourced Health Research** | **Olostep** | Opt-in general health research with source references |
 | **Decentralized Storage** | **Pinata IPFS Network** | Cryptographically pinned medical documents & model checkpoints |
 | **Voice AI & Telephony** | **Twilio** + **ElevenLabs API** | Conversational voice assistant for patient intake |
 | **Omnichannel Messaging** | **Node.js (Baileys WhatsApp API)** | Automated WhatsApp shift alerts & PDF health reports |
@@ -265,6 +271,7 @@ Agentic-AI-RAVELS/
 │   ├── fl_core/                    # Federated Learning Engine (DP-SGD, FedBN, Sentinel)
 │   ├── agents/                     # Clinical Multi-Agent System (Pharmacy, Doctor, Safety)
 │   ├── core/                       # Core configuration (config.py) & structured logging (logger.py)
+│   ├── olostep_service.py          # Opt-in sourced general health research service
 │   ├── tests/                      # Pytest automated test suite (48 tests)
 │   └── requirements.txt            # Python dependencies
 ├── frontend/
@@ -369,6 +376,9 @@ SUPABASE_SERVICE_ROLE_KEY=your_service_role_key
 
 # ── Google Gemini AI ────────────────────────────────────────
 GEMINI_API_KEY=your_gemini_api_key
+
+# ── Olostep Sourced Research ─────────────────────────────────
+OLOSTEP_API_KEY=your_olostep_api_key
 
 # ── Stripe Payment Processing ───────────────────────────────
 STRIPE_SECRET_KEY=sk_test_...
