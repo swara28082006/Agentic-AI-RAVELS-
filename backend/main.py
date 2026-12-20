@@ -696,6 +696,11 @@ async def initiate_call(request: InitiateCallRequest):
             "patient_id": request.patient_id,
             "patient_name": patient_name,
             "current_medicines": list(set(active_meds)),
+            "assistant_role": "medicine_ordering_assistant",
+            "assistant_goal": (
+                "Greet the patient, confirm which prescribed or needed medicines they want to order, "
+                "ask for quantity and delivery confirmation, and do not give personal diagnoses."
+            ),
         }
 
         # 3. If outbound_call_service is configured, try live telephony
@@ -703,14 +708,19 @@ async def initiate_call(request: InitiateCallRequest):
             try:
                 call_result = outbound_call_service.initiate_call(to_number=phone, patient_info=context)
                 if call_result["provider"] == "elevenlabs":
-                    message = f"The AI agent call to {phone} has started. Please check your phone."
+                    message = f"The AI Medicine Ordering Assistant is calling {phone} now. Please check your phone."
                 else:
-                    message = f"A scripted Twilio voice call to {phone} has started; conversational AI was not connected."
+                    reason = call_result.get("fallback_reason")
+                    message = (
+                        f"Twilio Medicine Ordering voice call started to {phone}."
+                        + (f" (ElevenLabs fallback reason: {reason})" if reason else "")
+                    )
                 return {
                     "success": True,
                     "message": message,
                     "call_sid": call_result["call_id"],
                     "provider": call_result["provider"],
+                    "fallback_reason": call_result.get("fallback_reason"),
                 }
             except Exception as call_err:
                 print(f"Outbound calling live provider notice: {call_err}")

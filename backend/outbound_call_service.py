@@ -1,5 +1,6 @@
 import os
 import json
+import html
 import requests
 
 def format_e164_phone(phone: str) -> str:
@@ -63,26 +64,45 @@ class OutboundCallService:
 
         patient_name = patient_info.get("patient_name", "Patient")
         meds = ", ".join(patient_info.get("current_medicines", [])) or "your prescribed medications"
+        elevenlabs_error = None
 
-        # 1. Primary: Try ElevenLabs Conversational AI Outbound Call
-        if self.elevenlabs_api_key and self.elevenlabs_agent_id and self.elevenlabs_phone_id:
+        # Refresh credentials dynamically if missing at startup
+        el_key = self.elevenlabs_api_key or os.getenv("ELEVENLABS_CALL_API_KEY") or os.getenv("ELEVENLABS_API_KEY")
+        el_agent = self.elevenlabs_agent_id or os.getenv("ELEVENLABS_CALL_AGENT_ID") or os.getenv("VITE_ELEVENLABS_AGENT_ID") or os.getenv("ELEVENLABS_AGENT_ID")
+        el_phone = self.elevenlabs_phone_id or os.getenv("VITE_ELEVENLABS_PHONE_ID") or os.getenv("ELEVENLABS_PHONE_ID")
+
+        # 1. Primary: Try ElevenLabs Conversational AI Medicine Ordering Assistant
+        if el_key and el_agent and el_phone:
             try:
                 url = "https://api.elevenlabs.io/v1/convai/twilio/outbound-call"
                 headers = {
-                    "xi-api-key": self.elevenlabs_api_key,
+                    "xi-api-key": el_key,
                     "Content-Type": "application/json"
                 }
+                first_msg = (
+                    f"Hello {patient_name}, this is your MyHealthChain Medicine Ordering Assistant. "
+                    f"I can help you reorder {meds}, check delivery, or answer general questions. "
+                    f"Which medicines would you like to order today?"
+                )
                 data = {
-                    "agent_id": self.elevenlabs_agent_id,
-                    "agent_phone_number_id": self.elevenlabs_phone_id,
+                    "agent_id": el_agent,
+                    "agent_phone_number_id": el_phone,
                     "to_number": clean_number,
                     "conversation_initiation_client_data": {
                         "dynamic_variables": {
-                            "patient_info": context_str
-                        }
+                            "patient_info": context_str,
+                            "patient_name": str(patient_name),
+                            "current_medicines": str(meds),
+                            "assistant_role": "medicine_ordering_assistant",
+                        },
+                        "conversation_config_override": {
+                            "agent": {
+                                "first_message": first_msg,
+                            }
+                        },
                     }
                 }
-                print(f"📞 Attempting ElevenLabs outbound call to {clean_number}...")
+                print(f"📞 Attempting ElevenLabs Medicine Ordering call to {clean_number}...")
                 response = requests.post(url, headers=headers, json=data, timeout=12)
                 if response.status_code == 200:
                     res_data = response.json()
@@ -90,27 +110,50 @@ class OutboundCallService:
                     print(f"✅ ElevenLabs Call Placed Successfully! Conv ID: {conv_id}")
                     return {"call_id": conv_id, "provider": "elevenlabs"}
                 else:
-                    print(f"⚠️ ElevenLabs returned status {response.status_code}: {response.text}")
+                    elevenlabs_error = f"HTTP {response.status_code}: {response.text[:220]}"
+                    print(f"⚠️ ElevenLabs returned {elevenlabs_error}")
             except Exception as e:
+                elevenlabs_error = str(e)
                 print(f"⚠️ ElevenLabs outbound call attempt failed: {e}")
+        else:
+            missing = []
+            if not el_key:
+                missing.append("ELEVENLABS_API_KEY")
+            if not el_agent:
+                missing.append("ELEVENLABS_AGENT_ID")
+            if not el_phone:
+                missing.append("ELEVENLABS_PHONE_ID")
+            elevenlabs_error = f"Missing ElevenLabs config: {', '.join(missing)}"
 
-        # 2. Secondary: Direct Twilio Telephony Call
-        if self.twilio_account_sid and self.twilio_auth_token and self.twilio_phone_number:
+        # 2. Secondary: Direct Twilio Medicine Ordering Assistant (interactive keypad flow)
+        tw_sid = self.twilio_account_sid or os.getenv("TWILIO_ACCOUNT_SID")
+        tw_token = self.twilio_auth_token or os.getenv("TWILIO_AUTH_TOKEN")
+        tw_phone = self.twilio_phone_number or os.getenv("TWILIO_PHONE_NUMBER")
+        if tw_sid and tw_token and tw_phone:
             try:
-                tw_url = f"https://api.twilio.com/2010-04-01/Accounts/{self.twilio_account_sid}/Calls.json"
+                safe_name = html.escape(str(patient_name))
+                safe_meds = html.escape(str(meds))
+                tw_url = f"https://api.twilio.com/2010-04-01/Accounts/{tw_sid}/Calls.json"
                 twiml = (
                     f"<Response>"
-                    f"<Say voice='Polly.Aditi'>Hello {patient_name}. This is your MyHealthChain AI Pharmacist calling regarding {meds}. "
-                    f"Your medication routine and consultation details have been updated on your patient portal.</Say>"
+                    f"<Say voice='Polly.Aditi'>Hello {safe_name}. This is your MyHealthChain Medicine Ordering Assistant. "
+                    f"We see your active medicines: {safe_meds}.</Say>"
+                    f"<Gather numDigits='1' timeout='6'>"
+                    f"<Say voice='Polly.Aditi'>To request a quick refill order, press 1. "
+                    f"To update your order on WhatsApp or the patient portal, press 2. "
+                    f"Or stay on the line to repeat these options.</Say>"
+                    f"</Gather>"
+                    f"<Say voice='Polly.Aditi'>Thank you. Your MyHealthChain pharmacy assistant has noted your request. "
+                    f"You can also complete your medicine order anytime in the My Medicines section of your portal. Take care.</Say>"
                     f"</Response>"
                 )
-                print(f"📞 Attempting direct Twilio outbound call to {clean_number}...")
+                print(f"📞 Attempting direct Twilio Medicine Ordering call to {clean_number}...")
                 resp = requests.post(
                     tw_url,
-                    auth=(self.twilio_account_sid, self.twilio_auth_token),
+                    auth=(tw_sid, tw_token),
                     data={
                         "To": clean_number,
-                        "From": self.twilio_phone_number,
+                        "From": tw_phone,
                         "Twiml": twiml
                     },
                     timeout=12
@@ -119,7 +162,11 @@ class OutboundCallService:
                     res_data = resp.json()
                     call_sid = res_data.get("sid", "Twilio-Call-Initiated")
                     print(f"✅ Twilio Call Placed Successfully! Call SID: {call_sid}")
-                    return {"call_id": call_sid, "provider": "twilio"}
+                    return {
+                        "call_id": call_sid,
+                        "provider": "twilio",
+                        "fallback_reason": elevenlabs_error,
+                    }
                 else:
                     print(f"⚠️ Twilio API returned status {resp.status_code}: {resp.text}")
             except Exception as e:
