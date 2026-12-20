@@ -79,11 +79,6 @@ class OutboundCallService:
                     "xi-api-key": el_key,
                     "Content-Type": "application/json"
                 }
-                first_msg = (
-                    f"Hello {patient_name}, this is your MyHealthChain Medicine Ordering Assistant. "
-                    f"I can help you reorder {meds}, check delivery, or answer general questions. "
-                    f"Which medicines would you like to order today?"
-                )
                 data = {
                     "agent_id": el_agent,
                     "agent_phone_number_id": el_phone,
@@ -94,12 +89,7 @@ class OutboundCallService:
                             "patient_name": str(patient_name),
                             "current_medicines": str(meds),
                             "assistant_role": "medicine_ordering_assistant",
-                        },
-                        "conversation_config_override": {
-                            "agent": {
-                                "first_message": first_msg,
-                            }
-                        },
+                        }
                     }
                 }
                 print(f"📞 Attempting ElevenLabs Medicine Ordering call to {clean_number}...")
